@@ -372,7 +372,7 @@ for (const id of readdirSync(IN_DIR).sort()) {
   }
   // Flush splits are the slowest final step, so they only run on the top
   // screen candidate; the plain zlib-9 passes above already cover the rest.
-  for (const every of [131072, 262144, 524288]) {
+  for (const every of [98304, 196608, 262144, 393216, 524288]) {
     const z = await flushSplit(candidates[0].data, every);
     consider(pngOfForm(image.width, image.height, candidates[0].form, new Uint8Array(z)));
   }
