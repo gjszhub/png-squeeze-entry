@@ -331,17 +331,50 @@ function pngOfForm(width: number, height: number, form: Form, idat: Uint8Array):
   return concat(parts);
 }
 
+// ---- Final compression: zlib-9 (two strategies) and sync-flush block splits ----
+// A Z_SYNC_FLUSH forces a fresh deflate block (its own Huffman table) at the
+// split point, which pays on screenshots whose statistics drift across the
+// image; each split size is tried and the smallest stream wins.
+import { createDeflate } from 'node:zlib';
+function flushSplit(data: Uint8Array, every: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const d = createDeflate({ level: 9, memLevel: 9 });
+    const chunks: Buffer[] = [];
+    d.on('data', (c: Buffer) => chunks.push(c));
+    d.on('error', reject);
+    d.on('end', () => resolve(Buffer.concat(chunks)));
+    let pos = 0;
+    const step = () => {
+      while (pos < data.length) {
+        const end = Math.min(pos + every, data.length);
+        const ok = d.write(data.subarray(pos, end));
+        pos = end;
+        if (pos < data.length) d.flush(constants.Z_SYNC_FLUSH);
+        if (!ok) { d.once('drain', step); return; }
+      }
+      d.end();
+    };
+    step();
+  });
+}
+
 // ---- Main: one run over the whole set ----
 for (const id of readdirSync(IN_DIR).sort()) {
   const image = decodePng(new Uint8Array(readFileSync(join(IN_DIR, id, 'image.png'))));
   const candidates = screen(image.rgba, image.width, image.height);
   let best: Uint8Array | null = null;
+  const consider = (png: Uint8Array) => { if (best === null || png.length < best.length) best = png; };
   for (const c of candidates) {
     for (const strategy of [constants.Z_DEFAULT_STRATEGY, constants.Z_FILTERED]) {
       const z = deflateSync(c.data, { level: 9, memLevel: 9, strategy });
-      const png = pngOfForm(image.width, image.height, c.form, new Uint8Array(z));
-      if (best === null || png.length < best.length) best = png;
+      consider(pngOfForm(image.width, image.height, c.form, new Uint8Array(z)));
     }
+  }
+  // Flush splits are the slowest final step, so they only run on the top
+  // screen candidate; the plain zlib-9 passes above already cover the rest.
+  for (const every of [131072, 262144, 524288]) {
+    const z = await flushSplit(candidates[0].data, every);
+    consider(pngOfForm(image.width, image.height, candidates[0].form, new Uint8Array(z)));
   }
   mkdirSync(join(OUT_DIR, id), { recursive: true });
   writeFileSync(join(OUT_DIR, id, 'image.png'), best!);

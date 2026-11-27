@@ -21,8 +21,9 @@ How it squeezes:
   and writes the winner with zlib level 9 (default and filtered strategies),
   whichever is smallest.
 
-Practice set: **703,048 / 1,000,000** (8/8 exact), deterministic across two
-runs, ~17 s for all 8 instances (limit 60 s).
+Practice set: **710,964 / 1,000,000** (8/8 exact), deterministic across two
+runs, ~21 s for all 8 instances (limit 60 s). House baseline fixed-paeth
+scores 420,399 on the same set.
 
 Run it with `MAKEFUN_INPUT_DIR` / `MAKEFUN_OUTPUT_DIR` set; it reads
 `$MAKEFUN_INPUT_DIR/<id>/image.png` and writes `$MAKEFUN_OUTPUT_DIR/<id>/image.png`.
